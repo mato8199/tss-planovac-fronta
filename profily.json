@@ -1,0 +1,162 @@
+{
+  "_info": "Profily pre planovac.py. Zdroj: 02_databaza/profily.md + business-suite-postup.md (26. 11. 2026). fb_page_id/ig_user_id doplni a overi prikaz `planovac.py profily`. Kluc profilu sa pise do stlpca `asset` v plan.csv.",
+  "business_id": "898957534350998",
+  "api_verzia": "v27.0",
+  "casova_zona": "Europe/Bratislava",
+  "profily": {
+    "pandora-sk": {
+      "znacka": "Pandora",
+      "bs_nazov": "Pandora Alarm Slovensko + pandoraalarm_czsk",
+      "asset_id": "206535523526227",
+      "fb_page_id": "206535523526227",
+      "ig_username": "pandoraalarm_czsk",
+      "ig_user_id": "17841425797122840",
+      "kanaly": [
+        "FB",
+        "IG"
+      ],
+      "jazyk": "SK",
+      "cta": "Napíšte nám správu pre viac info.",
+      "overene": true,
+      "fb_nazov": "Pandora Alarm Slovensko"
+    },
+    "pandora-en": {
+      "znacka": "Pandora",
+      "bs_nazov": "Pandora Alarm Europe + pandora_alarm_europe",
+      "asset_id": "352840212457428",
+      "fb_page_id": "352840212457428",
+      "ig_username": "pandora_alarm_europe",
+      "ig_user_id": "17841408325604951",
+      "kanaly": [
+        "FB",
+        "IG"
+      ],
+      "jazyk": "EN",
+      "cta": "Send us a message for more info.",
+      "overene": true,
+      "fb_nazov": "Pandora Alarm Europe"
+    },
+    "pandora-cz": {
+      "znacka": "Pandora",
+      "bs_nazov": "Pandora Alarm Česko",
+      "asset_id": "515363162210129",
+      "fb_page_id": "515363162210129",
+      "ig_username": null,
+      "ig_user_id": null,
+      "kanaly": [
+        "FB"
+      ],
+      "jazyk": "CZ",
+      "cta": "Napište nám zprávu pro více informací.",
+      "overene": true,
+      "fb_nazov": "Pandora Alarm Česko"
+    },
+    "keetec-en": {
+      "znacka": "Keetec",
+      "bs_nazov": "KEETEC + keetec_eu",
+      "asset_id": "105734147813934",
+      "fb_page_id": "105734147813934",
+      "ig_username": "keetec_eu",
+      "ig_user_id": "17841462783465437",
+      "kanaly": [
+        "FB",
+        "IG"
+      ],
+      "jazyk": "EN",
+      "cta": "Send us a message for more info.",
+      "overene": true,
+      "fb_nazov": "KEETEC"
+    },
+    "keetec-czsk": {
+      "znacka": "Keetec",
+      "bs_nazov": "keetec_czsk",
+      "asset_id": "17841435667932861",
+      "fb_page_id": null,
+      "ig_username": "keetec_czsk",
+      "ig_user_id": "17841435667932861",
+      "kanaly": [
+        "IG"
+      ],
+      "jazyk": "SK",
+      "cta": "Napíšte nám správu pre viac info.",
+      "hosting_fb_page": "keetec-en",
+      "_pozn": "Len IG bez FB stránky. Obrázky pre IG sa dočasne nahrajú ako nezverejnená fotka na stránku KEETEC (keetec-en). Ak systémový token na tento účet nestačí, použije sa token z Instagram Login v súbore ig_token_subor (pozri NASTAVENIE.md, krok 6).",
+      "ig_token_subor": "token-ig-keetec_czsk",
+      "overene": true,
+      "ig_pristup": "system"
+    },
+    "gswf-czsk": {
+      "znacka": "GSWF",
+      "bs_nazov": "GSWF CZ / SK + gswf_czsk",
+      "asset_id": "888691357662547",
+      "fb_page_id": "888691357662547",
+      "ig_username": "gswf_czsk",
+      "ig_user_id": "17841467674197009",
+      "kanaly": [
+        "FB",
+        "IG"
+      ],
+      "jazyk": "CZ",
+      "cta": "Napiš nám zprávu pro více info.",
+      "overene": true,
+      "fb_nazov": "GSWF CZ / SK"
+    },
+    "gswf-at": {
+      "znacka": "GSWF",
+      "bs_nazov": "GSWF Austria + gswf_austria",
+      "asset_id": "1208076449065204",
+      "fb_page_id": "1208076449065204",
+      "ig_username": "gswf_austria",
+      "ig_user_id": "17841430075709384",
+      "kanaly": [
+        "FB",
+        "IG"
+      ],
+      "jazyk": "DE",
+      "cta": "Schreib uns eine Nachricht für mehr Infos.",
+      "overene": true,
+      "fb_nazov": "GSWF Austria"
+    },
+    "gswf-hu": {
+      "znacka": "GSWF",
+      "bs_nazov": "GSWF Hungary + gswf_hungary",
+      "asset_id": "1308488072338158",
+      "fb_page_id": "1308488072338158",
+      "ig_username": "gswf_hungary",
+      "ig_user_id": "17841440272572876",
+      "kanaly": [
+        "FB",
+        "IG"
+      ],
+      "jazyk": "HU",
+      "cta": "Írj nekünk üzenetet további infóért!",
+      "overene": true,
+      "fb_nazov": "GSWF Hungary"
+    },
+    "nasiol-czsk": {
+      "znacka": "Nasiol",
+      "bs_nazov": "Nasiol Česko&Slovensko + nasiol_czsk",
+      "asset_id": "107251135713123",
+      "fb_page_id": "107251135713123",
+      "ig_username": "nasiol_czsk",
+      "ig_user_id": "17841459639106084",
+      "kanaly": [
+        "FB",
+        "IG"
+      ],
+      "jazyk": "CZ",
+      "cta": "Napiš nám zprávu pro více info.",
+      "overene": true,
+      "fb_nazov": "Nasiol Česko&Slovensko"
+    }
+  },
+  "github": {
+    "repo": "mato8199/tss-planovac-fronta",
+    "vetva": "main",
+    "rezim": "okno",
+    "okno_utc": [
+      15,
+      19
+    ]
+  }
+}
