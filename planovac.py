@@ -637,13 +637,24 @@ def skontroluj(r, profily, obsadene, cas_teraz, gh_konf):
 
 # ======================================================================= odoslanie
 
+def nahraj_foto(page, ptok, meno, bajty):
+    """Nezverejnená fotka pre príspevok. Niektoré stránky (Pandora Alarm Česko, 30. 11. 2026)
+    odmietajú temporary=true chybou #200, vtedy sa nahrá bez neho (zostane nezverejnená)."""
+    try:
+        return api("POST", f"{page}/photos", ptok, {"published": "false", "temporary": "true"},
+                   subory={"source": (meno, bajty)})
+    except Exception as e:
+        if "(#200)" not in str(e):
+            raise
+        return api("POST", f"{page}/photos", ptok, {"published": "false"}, subory={"source": (meno, bajty)})
+
+
 def naplanuj_fb(r, prof, tok, cas):
     page = prof["fb_page_id"]
     ptok = tok.stranka(page)
     media = []
     for p in r["_obrazky"]:
-        f = api("POST", f"{page}/photos", ptok, {"published": "false", "temporary": "true"},
-                subory={"source": (p.name, p.read_bytes())})
+        f = nahraj_foto(page, ptok, p.name, p.read_bytes())
         media.append(f["id"])
     par = {"message": r["text"], "published": "false", "scheduled_publish_time": str(int(cas.timestamp())),
            "unpublished_content_type": "SCHEDULED"}
@@ -915,6 +926,8 @@ def prikaz_zverejni_splatne(a):
         if p["stav"] != "caka":
             continue
         cas = datetime.fromisoformat(p["cas"])
+        if cas.tzinfo is None:  # poistka: čas bez pásma = miestny čas
+            cas = cas.replace(tzinfo=TZ)
         if cas > teraz():
             continue
         splatne += 1
