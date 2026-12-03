@@ -4,7 +4,7 @@
 name: Zverejni IG frontu
 on:
   schedule:
-    - cron: "*/15 15-19 * * *"   # UTC, každých 15 min v okne
+    - cron: "*/15 5-19 * * *"   # UTC, každých 15 min v okne
   workflow_dispatch: {}
 permissions:
   contents: write   # len na commit fronty a logu

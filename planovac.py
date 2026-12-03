@@ -44,7 +44,7 @@ MAX_MESKANIE = timedelta(hours=6)         # IG: neskôr ako 6 h po čase sa nezv
 MAX_POKUSOV = 4
 STLPCE = ["id", "datum_cas", "asset", "jazyk", "obrazky", "text", "pribeh", "preskocit", "poznamka"]
 ZNACKY = ["pandora", "keetec", "gswf", "nasiol"]
-GITHUB_PREDVOLENE = {"repo": None, "vetva": "main", "rezim": "okno", "okno_utc": [15, 19]}
+GITHUB_PREDVOLENE = {"repo": None, "vetva": "main", "rezim": "okno", "okno_utc": [5, 19]}
 # rezim "okno"  = verejné repo: cron každých 15 min v okne okno_utc (minúty zadarmo)
 # rezim "presne" = súkromné repo: cron len v časoch príspevkov + 30 a 90 min (šetrí 2000 min/mes.)
 PRESNE_POSUNY_MIN = (2, 32, 92)
