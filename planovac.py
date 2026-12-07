@@ -558,7 +558,10 @@ def skontroluj(r, profily, obsadene, cas_teraz, gh_konf):
     if jazyk != prof["jazyk"]:
         chyby.append(f"jazyk {jazyk} nesedí na profil (má byť {prof['jazyk']})")
     if prof.get("cta") and prof["cta"] not in text:
-        chyby.append(f"chýba CTA „{prof['cta']}“ (zlý jazyk alebo text?)")
+        if "bez CTA" in (r.get("poznamka") or ""):  # výnimka schválená Martinom 7. 12. 2026 (napr. vianočné prianie)
+            varovania.append("bez CTA (schválená výnimka)")
+        else:
+            chyby.append(f"chýba CTA „{prof['cta']}“ (zlý jazyk alebo text?)")
     znaky = set(text)
     if prof["jazyk"] == "SK" and znaky & ZNAKY_CZ:
         chyby.append(f"text vyzerá česky ({''.join(sorted(znaky & ZNAKY_CZ))}) na SK profile")
