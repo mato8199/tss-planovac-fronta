@@ -99,7 +99,10 @@
       "jazyk": "CZ",
       "cta": "Napiš nám zprávu pro více info.",
       "overene": true,
-      "fb_nazov": "GSWF CZ / SK"
+      "fb_nazov": "GSWF CZ / SK",
+      "ig_oznacit": [
+        "gswf.global"
+      ]
     },
     "gswf-at": {
       "znacka": "GSWF",
@@ -115,7 +118,10 @@
       "jazyk": "DE",
       "cta": "Schreib uns eine Nachricht für mehr Infos.",
       "overene": true,
-      "fb_nazov": "GSWF Austria"
+      "fb_nazov": "GSWF Austria",
+      "ig_oznacit": [
+        "gswf.global"
+      ]
     },
     "gswf-hu": {
       "znacka": "GSWF",
@@ -131,7 +137,10 @@
       "jazyk": "HU",
       "cta": "Írj nekünk üzenetet további infóért!",
       "overene": true,
-      "fb_nazov": "GSWF Hungary"
+      "fb_nazov": "GSWF Hungary",
+      "ig_oznacit": [
+        "gswf.global"
+      ]
     },
     "nasiol-czsk": {
       "znacka": "Nasiol",
