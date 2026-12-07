@@ -147,7 +147,10 @@
       "jazyk": "CZ",
       "cta": "Napiš nám zprávu pro více info.",
       "overene": true,
-      "fb_nazov": "Nasiol Česko&Slovensko"
+      "fb_nazov": "Nasiol Česko&Slovensko",
+      "ig_oznacit": [
+        "nasiol"
+      ]
     }
   },
   "github": {

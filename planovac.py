@@ -67,12 +67,16 @@ API_VERZIA = "v27.0"
 
 # ======================================================================= pomocné
 
+PROFILY_AKTUALNE = {}  # naplní nacitaj_profily (aj v GitHub Actions z kópie profily.json v repe)
+
+
 def nacitaj_profily(subor=PROFILY_SUBOR):
     global TZ, API_VERZIA
     data = json.loads(Path(subor).read_text(encoding="utf-8"))
     TZ = ZoneInfo(data.get("casova_zona", "Europe/Bratislava"))
     API_VERZIA = data.get("api_verzia", API_VERZIA)
     data["github"] = {**GITHUB_PREDVOLENE, **(data.get("github") or {})}
+    PROFILY_AKTUALNE.clear(); PROFILY_AKTUALNE.update(data.get("profily") or {})
     return data
 
 
@@ -180,6 +184,19 @@ def jpeg_bajty(zdroj):
                            capture_output=True, text=True)
         if r.returncode != 0 or not ciel.exists():
             raise RuntimeError(f"Prevod na JPEG zlyhal: {zdroj.name}: {r.stderr.strip()}")
+        return ciel.read_bytes()
+
+
+def pribeh_bajty(zdroj):
+    """Príbeh 1080×1920 (9:16): príspevok celý v strede, pozadie = ten istý obrázok rozmazaný a stmavený. (7. 12. 2026)"""
+    with tempfile.TemporaryDirectory() as tmp:
+        ciel = Path(tmp) / "pribeh.jpg"
+        filt = ("[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=40:3,"
+                "eq=brightness=-0.22[bg];[0:v]scale=1080:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2")
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(zdroj), "-filter_complex", filt,
+                            "-frames:v", "1", "-q:v", "2", str(ciel)], capture_output=True, text=True)
+        if r.returncode != 0 or not ciel.exists():
+            raise RuntimeError(f"Príbeh 9:16 zlyhal: {zdroj.name}: {r.stderr.strip()[:200]}")
         return ciel.read_bytes()
 
 
@@ -491,7 +508,8 @@ def priprav_tyzden(tyzden, profily, pribeh=""):
         tyzden_meno = re.sub(r"\W", "", tyzden.name)
         riadky.append({
             "id": f"{rok}-{tyzden_meno}-{pid}", "datum_cas": cas, "asset": kluc, "jazyk": jazyk,
-            "obrazky": " | ".join(obrazky), "text": text, "pribeh": pribeh,
+            "obrazky": " | ".join(obrazky), "text": text,
+            "pribeh": "+".join(profily[kluc]["kanaly"]) if pribeh == "auto" else pribeh,
             "preskocit": "áno" if pid in uz_v_bs else "",
             "poznamka": "; ".join(x for x in [pozn, "už naplánované ručne v BS" if pid in uz_v_bs else ""] if x),
         })
@@ -678,7 +696,7 @@ def polozka_fronty(r, prof, profily, cas, typ):
     subory, mena = {}, []
     for i, p in enumerate(obrazky, 1):
         meno = f"{i:02d}.jpg"
-        subory[f"{priec}/{meno}"] = jpeg_bajty(p)
+        subory[f"{priec}/{meno}"] = pribeh_bajty(p) if typ.endswith("pribeh") else jpeg_bajty(p)
         mena.append(meno)
     hosting = prof.get("fb_page_id") or profily[prof["hosting_fb_page"]]["fb_page_id"]
     polozka = {
@@ -757,7 +775,10 @@ def prikaz_naplanuj(a):
             kanaly = [k for k in kanaly if k == "FB"]
             chyby = [c for c in chyby if not c.startswith("IG ")]
             r["pribeh"] = ""
-        stav = "CHYBA" if chyby else ("preskočí sa" if preskocit or not kanaly else ("varovanie" if var else "OK"))
+        r["_pribehy"] = [t_ for t_ in [("fb_pribeh" if k == "FB" else "ig_pribeh")
+                                         for k in (r.get("pribeh") or "").upper().replace(" ", "").split("+") if k]
+                         if (r["id"], r["asset"], t_) not in obsadene]
+        stav = "CHYBA" if chyby else ("preskočí sa" if preskocit or not (kanaly or r["_pribehy"]) else ("varovanie" if var else "OK"))
         if chyby and not preskocit:
             n_chyb += 1
         vysledky.append((r, prof, kanaly, chyby, var, stav, preskocit))
@@ -775,12 +796,13 @@ def prikaz_naplanuj(a):
             print(f"{'':>6}❌ {c}")
         for v in var:
             print(f"{'':>6}⚠️  {v}")
-    na_odoslanie = [v for v in vysledky if not v[3] and not v[6] and v[2]]
+    na_odoslanie = [v for v in vysledky if not v[3] and not v[6] and (v[2] or v[0]["_pribehy"])]
     fb = sum("FB" in v[2] for v in na_odoslanie)
     ig = sum("IG" in v[2] for v in na_odoslanie)
     print("-" * 118)
     print(f"V pláne: {len(vysledky)} naplánovaní · na odoslanie: {len(na_odoslanie)} (FB natívne: {fb}, IG fronta GitHub: {ig})"
-          f" · preskočí sa: {sum(1 for v in vysledky if v[6] or (not v[3] and not v[2]))} · chyby: {n_chyb}")
+          f" · príbehy: {sum(len(v[0]['_pribehy']) for v in na_odoslanie)}"
+          f" · preskočí sa: {sum(1 for v in vysledky if v[6] or (not v[3] and not v[2] and not v[0]['_pribehy']))} · chyby: {n_chyb}")
 
     if not a.odoslat:
         print("\nDRY-RUN: nič sa neodoslalo. Na odoslanie pridaj --odoslat (len po schválení Martinom).")
@@ -806,8 +828,7 @@ def prikaz_naplanuj(a):
         zaklad = {"id": r["id"], "asset": r["asset"], "datum_cas": r["datum_cas"], "jazyk": r["jazyk"],
                   "obrazky": [str(p.relative_to(TU.parent)) if TU.parent in p.parents else str(p) for p in r["_obrazky"]],
                   "text_zaciatok": skrat(r["text"], 60)}
-        typy = (["ig"] if "IG" in kanaly else []) + \
-               [("fb_pribeh" if k == "FB" else "ig_pribeh") for k in (r.get("pribeh") or "").upper().replace(" ", "").split("+") if k]
+        typy = (["ig"] if "IG" in kanaly else []) + r["_pribehy"]
         if "FB" in kanaly:
             try:
                 post_id, spt = naplanuj_fb(r, prof, tok, cas)
@@ -880,6 +901,21 @@ def uz_je_na_ig(p, token):
     return None
 
 
+def ig_s_oznacenim(ig, token, par, tagy, pribeh=False):
+    """IG kontajner s označenými účtami (profil → ig_oznacit). Ak Meta označenie odmietne, kontajner bez neho."""
+    if not tagy:
+        return ig_kontajner(ig, token, par)
+    if pribeh:
+        ut = [{"username": u} for u in tagy]
+    else:
+        ut = [{"username": u, "x": round(0.5 + 0.12 * (i - (len(tagy) - 1) / 2), 2), "y": 0.85} for i, u in enumerate(tagy)]
+    try:
+        return ig_kontajner(ig, token, {**par, "user_tags": json.dumps(ut)})
+    except ApiChyba as e:
+        print(f"⚠️  označenie {', '.join(tagy)} zlyhalo ({e}), zverejňujem bez označenia")
+        return ig_kontajner(ig, token, par)
+
+
 def zverejni_polozku(p, priec, tok):
     obr = [priec / m for m in p["obrazky"]]
     if p["typ"] == "fb_pribeh":
@@ -895,12 +931,14 @@ def zverejni_polozku(p, priec, tok):
             return existuje
     urls = [verejne_url(tok, p["hosting_page_id"], j) for j in obr]
     ig = p["ig_user_id"]
+    tagy = (PROFILY_AKTUALNE.get(p["asset"]) or {}).get("ig_oznacit") or []
     if p["typ"] == "ig_pribeh":
-        c = ig_kontajner(ig, token, {"media_type": "STORIES", "image_url": urls[0]})
+        c = ig_s_oznacenim(ig, token, {"media_type": "STORIES", "image_url": urls[0]}, tagy, pribeh=True)
     elif len(urls) == 1:
-        c = ig_kontajner(ig, token, {"image_url": urls[0], "caption": p["text"]})
+        c = ig_s_oznacenim(ig, token, {"image_url": urls[0], "caption": p["text"]}, tagy)
     else:
-        deti = [ig_kontajner(ig, token, {"image_url": u, "is_carousel_item": "true"}) for u in urls]
+        deti = [ig_s_oznacenim(ig, token, {"image_url": u, "is_carousel_item": "true"}, tagy if i == 0 else [])
+                for i, u in enumerate(urls)]
         c = ig_kontajner(ig, token, {"media_type": "CAROUSEL", "children": ",".join(deti), "caption": p["text"]})
     return api("POST", f"{ig}/media_publish", token, {"creation_id": c})["id"]
 
@@ -1155,7 +1193,8 @@ def main():
     p = sp.add_parser("priprav", help="z texty.md + PNG vytvorí plan.csv (týždeň alebo celý mesiac)")
     p.add_argument("cesta", help="napr. 05_vystupy/2026-12/T49 alebo 05_vystupy/2026-12")
     p.add_argument("--prepisat", action="store_true", help="prepísať existujúci plan.csv")
-    p.add_argument("--pribeh", default="", help="príbeh pre všetky riadky: FB, IG alebo FB+IG (predvolene žiadny)")
+    p.add_argument("--pribeh", default="auto",
+                   help="príbeh: auto = na všetkých kanáloch profilu (predvolené, Martin 7. 12. 2026), FB, IG, FB+IG, alebo \"\" = žiadny")
     p.set_defaults(f=prikaz_priprav)
 
     p = sp.add_parser("naplanuj", help="skontroluje plan.csv a vypíše tabuľku; s --odoslat naplánuje")
