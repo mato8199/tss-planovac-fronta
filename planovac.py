@@ -940,7 +940,18 @@ def zverejni_polozku(p, priec, tok):
         deti = [ig_s_oznacenim(ig, token, {"image_url": u, "is_carousel_item": "true"}, tagy if i == 0 else [])
                 for i, u in enumerate(urls)]
         c = ig_kontajner(ig, token, {"media_type": "CAROUSEL", "children": ",".join(deti), "caption": p["text"]})
-    return api("POST", f"{ig}/media_publish", token, {"creation_id": c})["id"]
+    return ig_publikuj(ig, token, c)
+
+
+def ig_publikuj(ig, token, c):
+    """media_publish; pri chybe 9007 (médiá ešte nie sú pripravené, napr. príbeh hneď po príspevku) počká a skúsi znova."""
+    for pokus in range(6):
+        try:
+            return api("POST", f"{ig}/media_publish", token, {"creation_id": c})["id"]
+        except ApiChyba as e:
+            if "kód 9007/" not in str(e) or pokus == 5:
+                raise
+            time.sleep(10 * (pokus + 1))
 
 
 def prikaz_zverejni_splatne(a):
