@@ -925,7 +925,7 @@ def zverejni_polozku(p, priec, tok):
         r = api("POST", f"{p['fb_page_id']}/photo_stories", ptok, {"photo_id": f["id"]})
         return r.get("post_id") or r.get("id")
     token = tok.ig(p)
-    if p["typ"] == "ig" and p["pokusy"] > 0:
+    if p["typ"] == "ig":   # vždy, nielen pri opakovanom pokuse (ochrana pred duplikátom pri súbežných behoch)
         existuje = uz_je_na_ig(p, token)
         if existuje:
             return existuje
@@ -1031,6 +1031,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}   # aktuálny stav vetvy, nie commit z času spustenia (17. 12.: dva behy za sebou = duplikáty)
       - name: Zverejniť splatné
         env:
           META_TOKEN: ${{ secrets.META_TOKEN }}
