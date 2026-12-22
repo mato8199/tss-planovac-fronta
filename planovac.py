@@ -200,6 +200,31 @@ def pribeh_bajty(zdroj):
         return ciel.read_bytes()
 
 
+def je_video(p):
+    return Path(p).suffix.lower() == ".mp4"
+
+
+def kontrola_videa(p):
+    """Reel (jedno .mp4): 9:16, 3–60 s (limit príbehu), H.264 + AAC. Vráti zoznam chýb."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height",
+                        "-show_entries", "format=duration", "-of", "json", str(p)], capture_output=True, text=True)
+    if r.returncode != 0:
+        return [f"{p.name}: video sa nedá prečítať"]
+    d = json.loads(r.stdout)
+    chyby = []
+    v = next((x for x in d.get("streams", []) if x.get("codec_type") == "video"), None)
+    a = next((x for x in d.get("streams", []) if x.get("codec_type") == "audio"), None)
+    if not v or v["codec_name"] != "h264" or (a and a["codec_name"] != "aac"):
+        chyby.append(f"{p.name}: video musí byť H.264 so zvukom AAC")
+    if v and (abs(v["width"] / v["height"] - 9 / 16) > 0.01 or v["width"] < 540):
+        chyby.append(f"{p.name}: {v['width']}×{v['height']}, reel musí byť 9:16 a aspoň 540×960")
+    if not 3 <= float(d["format"]["duration"]) <= 60:
+        chyby.append(f"{p.name}: dĺžka musí byť 3 až 60 s (príbeh)")
+    if p.stat().st_size > 70 * 1024 * 1024:
+        chyby.append(f"{p.name} > 70 MB")
+    return chyby
+
+
 # ======================================================================= Meta Graph API
 
 class ApiChyba(Exception):
@@ -266,6 +291,31 @@ def api(metoda, cesta, token, parametre=None, subory=None):
                 time.sleep(5)
                 continue
             raise ApiChyba(f"Sieť nedostupná: {e.reason}")
+
+
+def nahraj_video(url, token, bajty):
+    """Nahrá celé video na adresu, ktorú vrátila Meta (rupload)."""
+    if not url.startswith("https://rupload.facebook.com/"):
+        raise ApiChyba("Neočakávaná adresa na nahratie videa")
+    req = urllib.request.Request(url, data=bajty, method="POST", headers={
+        "Authorization": f"OAuth {token}", "offset": "0", "file_size": str(len(bajty)),
+        "Content-Type": "application/octet-stream"})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            if not json.loads(r.read().decode() or "{}").get("success"):
+                raise ApiChyba("Nahratie videa Meta nepotvrdila")
+    except urllib.error.HTTPError as e:
+        raise ApiChyba(f"Nahratie videa zlyhalo: HTTP {e.code} {e.read().decode(errors='replace')[:200]}")
+    except urllib.error.URLError as e:
+        raise ApiChyba(f"Nahratie videa zlyhalo: {e.reason}")
+
+
+def fb_video(page, ptok, druh, bajty, par=None):
+    """druh: video_reels | video_stories. Vráti (video_id, odpoveď finish)."""
+    st = api("POST", f"{page}/{druh}", ptok, {"upload_phase": "start"})
+    nahraj_video(st["upload_url"], ptok, bajty)
+    return st["video_id"], api("POST", f"{page}/{druh}", ptok,
+                               {"upload_phase": "finish", "video_id": st["video_id"], **(par or {})})
 
 
 class Tokeny:
@@ -616,6 +666,11 @@ def skontroluj(r, profily, obsadene, cas_teraz, gh_konf):
         if not p.exists():
             chyby.append(f"chýba súbor {p.parent.name}/{p.name}")
             continue
+        if je_video(p):
+            if len(obr) > 1:
+                chyby.append("reel = práve jedno .mp4, bez ďalších súborov")
+            chyby += kontrola_videa(p)
+            continue
         if p.suffix.lower() not in (".png", ".jpg", ".jpeg"):
             chyby.append(f"nepodporovaný formát {p.name}")
         if p.stat().st_size > 8 * 1024 * 1024:
@@ -673,6 +728,13 @@ def nahraj_foto(page, ptok, meno, bajty):
 def naplanuj_fb(r, prof, tok, cas):
     page = prof["fb_page_id"]
     ptok = tok.stranka(page)
+    if je_video(r["_obrazky"][0]):
+        vid, odp = fb_video(page, ptok, "video_reels", r["_obrazky"][0].read_bytes(),
+                            {"video_state": "SCHEDULED", "scheduled_publish_time": str(int(cas.timestamp())),
+                             "description": r["text"]})
+        if not odp.get("success"):
+            raise ApiChyba(f"FB reel {vid}: Meta naplánovanie nepotvrdila")
+        return vid, int(cas.timestamp())
     media = []
     for p in r["_obrazky"]:
         f = nahraj_foto(page, ptok, p.name, p.read_bytes())
@@ -695,8 +757,9 @@ def polozka_fronty(r, prof, profily, cas, typ):
     obrazky = r["_obrazky"][:1] if typ.endswith("pribeh") else r["_obrazky"]
     subory, mena = {}, []
     for i, p in enumerate(obrazky, 1):
-        meno = f"{i:02d}.jpg"
-        subory[f"{priec}/{meno}"] = pribeh_bajty(p) if typ.endswith("pribeh") else jpeg_bajty(p)
+        meno = f"{i:02d}.mp4" if je_video(p) else f"{i:02d}.jpg"
+        subory[f"{priec}/{meno}"] = (p.read_bytes() if je_video(p) else
+                                     pribeh_bajty(p) if typ.endswith("pribeh") else jpeg_bajty(p))
         mena.append(meno)
     hosting = prof.get("fb_page_id") or profily[prof["hosting_fb_page"]]["fb_page_id"]
     polozka = {
@@ -865,16 +928,20 @@ def prikaz_naplanuj(a):
 
 # ======================================================================= zverejňovanie fronty (GitHub Actions)
 
-def ig_kontajner(ig_id, token, par):
-    c = api("POST", f"{ig_id}/media", token, par)["id"]
-    for _ in range(30):
+def ig_kontajner(ig_id, token, par, video=None):
+    """video = bajty .mp4, nahrajú sa priamo do Meta (resumable). Bez neho si Meta stiahne image_url / video_url."""
+    k = api("POST", f"{ig_id}/media", token, {**par, "upload_type": "resumable"} if video else par)
+    c = k["id"]
+    if video:
+        nahraj_video(k["uri"], token, video)
+    for _ in range(75 if video or "video_url" in par else 30):
         s = api("GET", c, token, {"fields": "status_code"}).get("status_code")
         if s == "FINISHED":
             return c
         if s in ("ERROR", "EXPIRED"):
             raise ApiChyba(f"IG kontajner {c}: {s}")
         time.sleep(4)
-    raise ApiChyba(f"IG kontajner {c} nie je pripravený ani po 2 min")
+    raise ApiChyba(f"IG kontajner {c} nie je pripravený včas")
 
 
 def verejne_url(tok, page_id, jpg):
@@ -916,10 +983,32 @@ def ig_s_oznacenim(ig, token, par, tagy, pribeh=False):
         return ig_kontajner(ig, token, par)
 
 
+def ig_video(p, subor, token, tagy):
+    """Reel alebo video príbeh (22. 12. 2026). Reel: nahratie súboru aj s označením.
+    Príbeh: Meta pri nahratí súboru označenie odmieta (kód 1), preto ide cez verejnú adresu v repe; záloha bez označenia."""
+    ig = p["ig_user_id"]
+    ut = {"user_tags": json.dumps([{"username": u} for u in tagy])} if tagy else {}
+    if p["typ"] == "ig_pribeh":
+        par, repo = {"media_type": "STORIES"}, os.environ.get("GITHUB_REPOSITORY")
+        pokus = {"video_url": f"https://raw.githubusercontent.com/{repo}/{os.environ.get('GITHUB_REF_NAME', 'main')}"
+                              f"/fronta/{subor.parent.name}/{subor.name}"} if repo and ut else None
+    else:
+        par, pokus = {"media_type": "REELS", "caption": p["text"], "share_to_feed": "true", "thumb_offset": "3000"}, {}
+    if ut and pokus is not None:
+        try:
+            return ig_kontajner(ig, token, {**par, **pokus, **ut}, None if pokus else subor.read_bytes())
+        except ApiChyba as e:
+            print(f"⚠️  označenie {', '.join(tagy)} zlyhalo ({e}), zverejňujem bez označenia")
+    return ig_kontajner(ig, token, par, subor.read_bytes())
+
+
 def zverejni_polozku(p, priec, tok):
     obr = [priec / m for m in p["obrazky"]]
     if p["typ"] == "fb_pribeh":
         ptok = tok.stranka(p["fb_page_id"])
+        if je_video(obr[0]):
+            vid, odp = fb_video(p["fb_page_id"], ptok, "video_stories", obr[0].read_bytes())
+            return odp.get("post_id") or vid
         f = api("POST", f"{p['fb_page_id']}/photos", ptok, {"published": "false"},
                 subory={"source": (obr[0].name, obr[0].read_bytes())})
         r = api("POST", f"{p['fb_page_id']}/photo_stories", ptok, {"photo_id": f["id"]})
@@ -929,9 +1018,11 @@ def zverejni_polozku(p, priec, tok):
         existuje = uz_je_na_ig(p, token)
         if existuje:
             return existuje
-    urls = [verejne_url(tok, p["hosting_page_id"], j) for j in obr]
     ig = p["ig_user_id"]
     tagy = (PROFILY_AKTUALNE.get(p["asset"]) or {}).get("ig_oznacit") or []
+    if je_video(obr[0]):
+        return ig_publikuj(ig, token, ig_video(p, obr[0], token, tagy))
+    urls = [verejne_url(tok, p["hosting_page_id"], j) for j in obr]
     if p["typ"] == "ig_pribeh":
         c = ig_s_oznacenim(ig, token, {"media_type": "STORIES", "image_url": urls[0]}, tagy, pribeh=True)
     elif len(urls) == 1:
@@ -1028,7 +1119,7 @@ concurrency:
 jobs:
   zverejni:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
